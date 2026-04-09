@@ -1,22 +1,28 @@
 # Synapse Roadmap
 
-## Phase 1 — Foundation (current)
+## Phase 1 — Foundation ✅
 - [x] Project skeleton, packaging, CI-ready test setup
-- [ ] Core types: `ChatMessage`, `ChatResult`, `ToolCall`, `ToolDefinition`
-- [ ] `@tool` decorator and `ToolRegistry`
-- [ ] LiteLLM model provider wrapper
-- [ ] Agent loop: send → receive → tool call → repeat (with max iterations)
-- [ ] `Agent.chat()` — single-turn async call with `ChatResult` return
-- [ ] Chat history store (JSON on filesystem)
-- [ ] Basic system prompt builder
+- [x] Core types: `ChatMessage`, `ChatResult`, `ToolCall`, `ToolDefinition`, `ChatChunk`
+- [x] `@tool` decorator with MCP-style schema inference and `ToolRegistry`
+- [x] LiteLLM model provider wrapper (complete + stream)
+- [x] Agent loop: send → receive → tool call → repeat (with max iterations)
+- [x] `Agent.chat()` — single-turn async call with `ChatResult` return
+- [x] `Agent.stream()` — async iterator yielding `ChatChunk` objects
+- [x] Chat history store (JSON on filesystem)
+- [x] System prompt builder with skills injection
+- [x] Skill loader (load .md files from directory + defaults)
+- [x] Default skills shipped with package (base, task management, thinking)
+- [x] `ToolExecutor` with approval gates and retries
+- [x] Helper methods: `list_chats()`, `get_history()`, `delete_chat()`
+- [x] Rich-powered playground CLI
+- [x] Model-agnostic: no hardcoded model defaults, user must specify
 
-## Phase 2 — Memory & Skills
+## Phase 2 — Memory & Storage as Tools
 - [ ] Project-scoped memory store (freeform text files)
 - [ ] Chat-scoped memory store
-- [ ] Built-in memory tools (read / write / list)
-- [ ] Skill loader (load .md files from directory)
-- [ ] System prompt assembly: base prompt + skills + memory summary
-- [ ] Default skills shipped with package (base, task management, thinking)
+- [ ] Built-in memory tools (read / write / list) as MCP tools
+- [ ] History store exposed as MCP tools
+- [ ] Storage operations unified through tool interface
 
 ## Phase 3 — Goals & Tracing
 - [ ] Goal / todo system (simple list with status)
@@ -28,21 +34,13 @@
 - [ ] Subagent runner: spawn child agent, collect final document, return to parent
 - [ ] Built-in `ask_user` tool backed by developer-provided async callback
 - [ ] Per-tool approval flag (`requires_approval=True`)
-- [ ] Tool execution flow: autonomous → approval gate → execute → return
 
 ## Phase 5 — Context Management
 - [ ] Context window tracking (token counting)
 - [ ] Summarization strategy for old messages
-- [ ] Helper methods: `agent.list_chats()`, `agent.get_history()`, `agent.delete_chat()`
 
-## Phase 6 — Streaming & Polish
-- [ ] Streaming mode: async generator yielding tokens
-- [ ] Streaming mode: callback-based (`on_token`, `on_tool_call`)
-- [ ] Sync wrapper for non-async usage
-- [ ] Error recovery with configurable retries
-- [ ] End-to-end integration tests with Ollama
-
-## Phase 7 — Documentation & Release
+## Phase 6 — Documentation & Release
 - [ ] API reference docs
 - [ ] Tutorial / quickstart guide
 - [ ] PyPI publish workflow
+- [ ] End-to-end integration tests

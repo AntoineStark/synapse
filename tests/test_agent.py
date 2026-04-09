@@ -10,6 +10,7 @@ import pytest
 from synapse.agent import Agent
 from synapse.tools.decorator import tool
 from synapse.types import Role
+from tests.conftest import TEST_MODEL
 
 
 @tool(description="Add two numbers")
@@ -27,30 +28,30 @@ def _mock_response(content="ok"):
 
 class TestAgentInit:
     def test_creates_with_minimal_config(self, tmp_path: Path) -> None:
-        agent = Agent(store_dir=tmp_path / "data")
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path / "data")
         assert agent._config.project == ""
 
     def test_creates_data_dir_on_init(self, tmp_path: Path) -> None:
         data_dir = tmp_path / "new-dir"
-        Agent(store_dir=data_dir)
+        Agent(model=TEST_MODEL, store_dir=data_dir)
         assert data_dir.exists()
 
     def test_registers_user_tools(self, tmp_path: Path) -> None:
-        agent = Agent(store_dir=tmp_path, tools=[add])
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path, tools=[add])
         assert "add" in agent._registry.names
 
     def test_rejects_non_tool_functions(self, tmp_path: Path) -> None:
         async def not_a_tool(x: str) -> str:
             return x
         with pytest.raises(ValueError, match="not a @tool"):
-            Agent(store_dir=tmp_path, tools=[not_a_tool])
+            Agent(model=TEST_MODEL, store_dir=tmp_path, tools=[not_a_tool])
 
     def test_project_sets_subdirectory(self, tmp_path: Path) -> None:
-        agent = Agent(project="myapp", store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, project="myapp", store_dir=tmp_path)
         assert agent._config.root_dir == tmp_path / "myapp"
 
     def test_no_project_uses_store_dir_directly(self, tmp_path: Path) -> None:
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         assert agent._config.root_dir == tmp_path
 
 
@@ -58,7 +59,7 @@ class TestAgentChat:
     @patch("synapse.models.provider.litellm")
     async def test_chat_returns_chat_result(self, mock_litellm, tmp_path):
         mock_litellm.acompletion = AsyncMock(return_value=_mock_response("Hello!"))
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         result = await agent.chat("hi")
         assert result.content == "Hello!"
         assert result.chat_id
@@ -66,14 +67,14 @@ class TestAgentChat:
     @patch("synapse.models.provider.litellm")
     async def test_chat_generates_ulid_when_no_chat_id(self, mock_litellm, tmp_path):
         mock_litellm.acompletion = AsyncMock(return_value=_mock_response())
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         result = await agent.chat("test")
         assert len(result.chat_id) == 26  # ULID length
 
     @patch("synapse.models.provider.litellm")
     async def test_chat_persists_history(self, mock_litellm, tmp_path):
         mock_litellm.acompletion = AsyncMock(return_value=_mock_response("reply"))
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         await agent.chat("hello", chat_id="persist-test")
         history = await agent.get_history("persist-test")
         assert len(history) == 2  # user + assistant (system excluded)
@@ -83,7 +84,7 @@ class TestAgentChat:
     @patch("synapse.models.provider.litellm")
     async def test_chat_uses_provided_chat_id(self, mock_litellm, tmp_path):
         mock_litellm.acompletion = AsyncMock(return_value=_mock_response())
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         result = await agent.chat("test", chat_id="my-chat-id")
         assert result.chat_id == "my-chat-id"
 
@@ -92,7 +93,7 @@ class TestAgentHelpers:
     @patch("synapse.models.provider.litellm")
     async def test_list_chats_returns_ids(self, mock_litellm, tmp_path):
         mock_litellm.acompletion = AsyncMock(return_value=_mock_response())
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         await agent.chat("a", chat_id="chat-1")
         await agent.chat("b", chat_id="chat-2")
         chats = await agent.list_chats()
@@ -101,7 +102,7 @@ class TestAgentHelpers:
     @patch("synapse.models.provider.litellm")
     async def test_delete_chat_removes_data(self, mock_litellm, tmp_path):
         mock_litellm.acompletion = AsyncMock(return_value=_mock_response())
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         await agent.chat("test", chat_id="to-delete")
         await agent.delete_chat("to-delete")
         assert "to-delete" not in await agent.list_chats()
@@ -109,7 +110,7 @@ class TestAgentHelpers:
     @patch("synapse.models.provider.litellm")
     async def test_get_history_returns_messages(self, mock_litellm, tmp_path):
         mock_litellm.acompletion = AsyncMock(return_value=_mock_response("world"))
-        agent = Agent(store_dir=tmp_path)
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         await agent.chat("hello", chat_id="hist-test")
         history = await agent.get_history("hist-test")
         assert len(history) >= 2

@@ -26,7 +26,7 @@ class StreamDelta:
 class ModelProvider:
     """Sends messages to an LLM via LiteLLM and parses the response."""
 
-    def __init__(self, model: str, thinking: bool = False) -> None:
+    def __init__(self, model: str, thinking: bool | None = None) -> None:
         self._model = model
         self._thinking = thinking
 
@@ -92,8 +92,8 @@ class ModelProvider:
         }
         if tools:
             kwargs["tools"] = _format_tools(tools)
-        if self._model.startswith(("ollama/", "ollama_chat/")):
-            kwargs["extra_body"] = {"think": self._thinking}
+        if self._thinking is not None:
+            kwargs.setdefault("extra_body", {})["think"] = self._thinking
         return kwargs
 
 

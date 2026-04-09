@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+TEST_MODEL = "openai/test-model"
+
 
 @pytest.fixture
 def tmp_data_dir(tmp_path: Path) -> Path:
