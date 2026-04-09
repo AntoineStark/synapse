@@ -1,0 +1,98 @@
+"""Core data types used throughout synapse."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any
+
+
+class Role(str, Enum):
+    SYSTEM = "system"
+    USER = "user"
+    ASSISTANT = "assistant"
+    TOOL = "tool"
+
+
+@dataclass
+class ToolCall:
+    """A single tool invocation requested by the model."""
+
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass
+class ToolResult:
+    """The result of executing a tool call."""
+
+    call_id: str
+    name: str
+    content: str
+    is_error: bool = False
+
+
+@dataclass
+class ChatMessage:
+    """A single message in a conversation."""
+
+    role: Role
+    content: str | None = None
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    tool_call_id: str | None = None
+    name: str | None = None
+
+
+@dataclass
+class ToolDefinition:
+    """Schema describing a tool the agent can call."""
+
+    name: str
+    description: str
+    parameters: dict[str, Any]
+    requires_approval: bool = False
+    handler: Callable[..., Awaitable[str]] | None = None
+
+
+@dataclass
+class Usage:
+    """Token usage for a single model call."""
+
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+    total_tokens: int = 0
+
+
+@dataclass
+class ChatResult:
+    """The result of an agent.chat() call."""
+
+    content: str
+    chat_id: str
+    messages: list[ChatMessage] = field(default_factory=list)
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)
+    iterations: int = 0
+
+
+class GoalStatus(str, Enum):
+    NOT_STARTED = "not-started"
+    IN_PROGRESS = "in-progress"
+    COMPLETED = "completed"
+
+
+@dataclass
+class Goal:
+    """A single goal/todo item."""
+
+    id: str
+    title: str
+    status: GoalStatus = GoalStatus.NOT_STARTED
+
+
+class TraceLevel(str, Enum):
+    MINIMAL = "minimal"
+    CONVERSATION = "conversation"
+    VERBOSE = "verbose"
