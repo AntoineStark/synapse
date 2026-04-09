@@ -45,3 +45,21 @@ class TestMessageSerialization:
         assert d["tool_calls"][0]["type"] == "function"
         assert d["tool_calls"][0]["function"]["name"] == "fn"
         assert isinstance(d["tool_calls"][0]["function"]["arguments"], str)
+
+    def test_to_dict_always_includes_content(self) -> None:
+        """content key must always be present, even when None."""
+        msg = ChatMessage(
+            role=Role.ASSISTANT,
+            content=None,
+            tool_calls=[ToolCall(id="tc-1", name="fn", arguments={})],
+        )
+        d = message_to_dict(msg)
+        assert "content" in d
+        assert d["content"] is None
+
+    def test_to_dict_content_none_no_tool_calls(self) -> None:
+        """content=None without tool_calls still includes key."""
+        msg = ChatMessage(role=Role.ASSISTANT, content=None)
+        d = message_to_dict(msg)
+        assert "content" in d
+        assert d["content"] is None

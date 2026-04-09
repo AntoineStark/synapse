@@ -56,17 +56,21 @@ class TestAgentInit:
 
     def test_builtin_tools_registered_by_default(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
-        assert "memory" in agent._registry.names
+        assert "read_memory" in agent._registry.names
+        assert "write_memory" in agent._registry.names
+        assert "list_memories" in agent._registry.names
+        assert "delete_memory" in agent._registry.names
         assert "list_chats" in agent._registry.names
         assert "load_chat" in agent._registry.names
 
     def test_builtin_tools_disabled(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=False)
-        assert "memory" not in agent._registry.names
+        assert "read_memory" not in agent._registry.names
 
     def test_builtin_tools_selective(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=["memory"])
-        assert "memory" in agent._registry.names
+        assert "read_memory" in agent._registry.names
+        assert "write_memory" in agent._registry.names
         assert "list_chats" not in agent._registry.names
 
 

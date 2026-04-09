@@ -1,4 +1,4 @@
-"""Built-in memory tool — unified read/write/list/delete for project memories."""
+"""Built-in memory tools — read, write, list, delete project memories."""
 
 from __future__ import annotations
 
@@ -8,56 +8,66 @@ from synapse.tools.decorator import tool
 
 
 @tool(
-    name="memory",
-    description=(
-        "Manage project memories. Memories persist across chats. "
-        "Actions: 'read' (read a memory file), 'write' (append to a memory), "
-        "'list' (list all memory files), 'delete' (remove a memory file). "
-        "The 'main' memory is special — it's always visible to you."
-    ),
+    name="read_memory",
+    description="Read a project memory file by name. Returns its full content.",
 )
-async def memory_tool(
-    action: str,
-    name: str = "",
-    content: str = "",
+async def read_memory(
+    name: str,
     _ctx: ToolContext = None,  # type: ignore[assignment]
 ) -> str:
-    """Manage project memories.
-
-    Args:
-        action: One of 'read', 'write', 'list', 'delete'.
-        name: Memory file name (required for read/write/delete).
-        content: Content to write (required for write).
-    """
+    """Read a memory file."""
     store = MemoryStore(_ctx.root_dir)
+    text = store.read(name)
+    if not text:
+        return f"Memory '{name}' not found or empty."
+    return text
 
-    if action == "list":
-        files = store.list_files()
-        if not files:
-            return "No memories stored yet."
-        return "\n".join(files)
 
-    if action == "read":
-        if not name:
-            return "Error: 'name' is required for read."
-        text = store.read(name)
-        if not text:
-            return f"Memory '{name}' not found or empty."
-        return text
+@tool(
+    name="write_memory",
+    description=(
+        "Write content to a project memory file. "
+        "Content is added with a timestamp. "
+        "Group related facts into broad categories "
+        "(e.g., 'user-profile', 'project-notes') instead of one file per fact."
+    ),
+)
+async def write_memory(
+    name: str,
+    content: str,
+    _ctx: ToolContext = None,  # type: ignore[assignment]
+) -> str:
+    """Write to a memory file."""
+    store = MemoryStore(_ctx.root_dir)
+    store.write(name, content)
+    return f"Written to memory '{name}'."
 
-    if action == "write":
-        if not name:
-            return "Error: 'name' is required for write."
-        if not content:
-            return "Error: 'content' is required for write."
-        store.write(name, content)
-        return f"Appended to memory '{name}'."
 
-    if action == "delete":
-        if not name:
-            return "Error: 'name' is required for delete."
-        if store.delete(name):
-            return f"Deleted memory '{name}'."
-        return f"Memory '{name}' not found."
+@tool(
+    name="list_memories",
+    description="List all available project memory file names.",
+)
+async def list_memories(
+    _ctx: ToolContext = None,  # type: ignore[assignment]
+) -> str:
+    """List all memory files."""
+    store = MemoryStore(_ctx.root_dir)
+    files = store.list_files()
+    if not files:
+        return "No memories stored yet."
+    return "\n".join(files)
 
-    return f"Unknown action: '{action}'. Use 'read', 'write', 'list', or 'delete'."
+
+@tool(
+    name="delete_memory",
+    description="Delete a project memory file by name.",
+)
+async def delete_memory(
+    name: str,
+    _ctx: ToolContext = None,  # type: ignore[assignment]
+) -> str:
+    """Delete a memory file."""
+    store = MemoryStore(_ctx.root_dir)
+    if store.delete(name):
+        return f"Deleted memory '{name}'."
+    return f"Memory '{name}' not found."

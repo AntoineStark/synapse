@@ -35,7 +35,7 @@ class PromptBuilder:
             parts.append(
                 "<memoryFiles>\n"
                 "You have the following memory files available. "
-                "Use the memory tool to read or update them.\n"
+                "Use read_memory / write_memory to access them.\n"
                 f"{file_list}\n"
                 "</memoryFiles>"
             )

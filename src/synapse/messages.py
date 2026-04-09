@@ -10,9 +10,7 @@ from synapse.types import ChatMessage, Role, ToolCall
 
 def message_to_dict(msg: ChatMessage) -> dict[str, Any]:
     """Convert a ChatMessage to an OpenAI-format dict."""
-    d: dict[str, Any] = {"role": msg.role.value}
-    if msg.content is not None:
-        d["content"] = msg.content
+    d: dict[str, Any] = {"role": msg.role.value, "content": msg.content}
     if msg.tool_calls:
         d["tool_calls"] = [
             {

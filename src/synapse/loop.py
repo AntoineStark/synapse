@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import AsyncIterator
 
 from synapse.context import ToolContext
@@ -16,6 +17,7 @@ from synapse.types import (
     ChunkType,
     Role,
     ToolCall,
+    ToolResult,
     Usage,
 )
 
@@ -42,6 +44,7 @@ class AgentLoop:
         all_tool_calls: list[ToolCall] = []
         total_usage = Usage()
         tools = list(self._registry._tools.values()) or None
+        seen_calls: set[str] = set()
 
         for iteration in range(self._max_iterations):
             assistant_msg, usage = await self._provider.complete(messages, tools)
@@ -60,7 +63,9 @@ class AgentLoop:
 
             all_tool_calls.extend(assistant_msg.tool_calls)
             for tc in assistant_msg.tool_calls:
-                result = await self._executor.execute(tc, ctx)
+                result = _check_duplicate(tc, seen_calls)
+                if result is None:
+                    result = await self._executor.execute(tc, ctx)
                 messages.append(
                     ChatMessage(
                         role=Role.TOOL,
@@ -81,6 +86,7 @@ class AgentLoop:
         all_tool_calls: list[ToolCall] = []
         total_usage = Usage()
         tools = list(self._registry._tools.values()) or None
+        seen_calls: set[str] = set()
 
         for iteration in range(self._max_iterations):
             assistant_msg = None
@@ -114,7 +120,9 @@ class AgentLoop:
             all_tool_calls.extend(assistant_msg.tool_calls)
             for tc in assistant_msg.tool_calls:
                 yield ChatChunk(type=ChunkType.TOOL_CALL, tool_call=tc)
-                result = await self._executor.execute(tc, ctx)
+                result = _check_duplicate(tc, seen_calls)
+                if result is None:
+                    result = await self._executor.execute(tc, ctx)
                 yield ChatChunk(type=ChunkType.TOOL_RESULT, tool_result=result)
                 messages.append(
                     ChatMessage(
@@ -135,3 +143,20 @@ def _accumulate_usage(total: Usage, new: Usage) -> None:
     total.prompt_tokens += new.prompt_tokens
     total.completion_tokens += new.completion_tokens
     total.total_tokens += new.total_tokens
+
+
+def _check_duplicate(tc: ToolCall, seen: set[str]) -> ToolResult | None:
+    """Return an error ToolResult if this call was already made, else None."""
+    key = f"{tc.name}:{json.dumps(tc.arguments, sort_keys=True)}"
+    if key in seen:
+        return ToolResult(
+            call_id=tc.id,
+            name=tc.name,
+            content=(
+                "Duplicate tool call skipped — you already called this tool "
+                "with identical arguments. Use the previous result."
+            ),
+            is_error=True,
+        )
+    seen.add(key)
+    return None

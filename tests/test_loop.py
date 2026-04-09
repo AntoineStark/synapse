@@ -148,3 +148,126 @@ class TestAgentLoop:
         )
         assert result.content == "Done"
         assert len(result.tool_calls_made) == 2
+
+    async def test_duplicate_tool_call_skipped(self) -> None:
+        """Model calling the same tool with same args across iterations is skipped."""
+        handler_calls = 0
+
+        @tool(description="Write memory")
+        async def write_mem(name: str, content: str) -> str:
+            nonlocal handler_calls
+            handler_calls += 1
+            return "Written."
+
+        registry = ToolRegistry()
+        registry.register(write_mem.__tool_definition__)
+        executor = ToolExecutor(registry)
+        provider = ModelProvider.__new__(ModelProvider)
+        call_count = 0
+
+        async def mock_complete(messages, tools=None):
+            nonlocal call_count
+            call_count += 1
+            if call_count <= 3:
+                # Model keeps calling the same tool 3 times
+                return (
+                    ChatMessage(
+                        role=Role.ASSISTANT,
+                        tool_calls=[ToolCall(
+                            id=f"tc-{call_count}",
+                            name="write_mem",
+                            arguments={"name": "notes", "content": "hello"},
+                        )],
+                    ),
+                    Usage(),
+                )
+            return (ChatMessage(role=Role.ASSISTANT, content="Done"), Usage())
+
+        provider.complete = mock_complete
+        loop = AgentLoop(provider, registry, executor)
+        result = await loop.run(
+            [ChatMessage(role=Role.USER, content="save")], _make_ctx(),
+        )
+        assert result.content == "Done"
+        # Handler only called once, duplicates skipped
+        assert handler_calls == 1
+
+    async def test_duplicate_in_same_response_skipped(self) -> None:
+        """Two identical tool calls in a single model response — second is skipped."""
+        handler_calls = 0
+
+        @tool(description="Echo")
+        async def echo(text: str) -> str:
+            nonlocal handler_calls
+            handler_calls += 1
+            return text
+
+        registry = ToolRegistry()
+        registry.register(echo.__tool_definition__)
+        executor = ToolExecutor(registry)
+        provider = ModelProvider.__new__(ModelProvider)
+        call_count = 0
+
+        async def mock_complete(messages, tools=None):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return (
+                    ChatMessage(
+                        role=Role.ASSISTANT,
+                        tool_calls=[
+                            ToolCall(id="tc-1", name="echo", arguments={"text": "a"}),
+                            ToolCall(id="tc-2", name="echo", arguments={"text": "a"}),
+                        ],
+                    ),
+                    Usage(),
+                )
+            return (ChatMessage(role=Role.ASSISTANT, content="Done"), Usage())
+
+        provider.complete = mock_complete
+        loop = AgentLoop(provider, registry, executor)
+        result = await loop.run(
+            [ChatMessage(role=Role.USER, content="echo a twice")], _make_ctx(),
+        )
+        assert handler_calls == 1
+        # Both tool calls are recorded (model made them), but only first executed
+        assert len(result.tool_calls_made) == 2
+
+    async def test_different_args_not_skipped(self) -> None:
+        """Same tool with different args should both execute."""
+        handler_calls = 0
+
+        @tool(description="Echo")
+        async def echo(text: str) -> str:
+            nonlocal handler_calls
+            handler_calls += 1
+            return text
+
+        registry = ToolRegistry()
+        registry.register(echo.__tool_definition__)
+        executor = ToolExecutor(registry)
+        provider = ModelProvider.__new__(ModelProvider)
+        call_count = 0
+
+        async def mock_complete(messages, tools=None):
+            nonlocal call_count
+            call_count += 1
+            if call_count == 1:
+                return (
+                    ChatMessage(
+                        role=Role.ASSISTANT,
+                        tool_calls=[
+                            ToolCall(id="tc-1", name="echo", arguments={"text": "a"}),
+                            ToolCall(id="tc-2", name="echo", arguments={"text": "b"}),
+                        ],
+                    ),
+                    Usage(),
+                )
+            return (ChatMessage(role=Role.ASSISTANT, content="Done"), Usage())
+
+        provider.complete = mock_complete
+        loop = AgentLoop(provider, registry, executor)
+        await loop.run(
+            [ChatMessage(role=Role.USER, content="echo a and b")], _make_ctx(),
+        )
+        assert handler_calls == 2

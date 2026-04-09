@@ -7,7 +7,7 @@ from pathlib import Path
 from synapse.context import ToolContext
 from synapse.history.store import HistoryStore
 from synapse.tools.builtin.history import list_chats_tool, load_chat_tool
-from synapse.tools.builtin.memory import memory_tool
+from synapse.tools.builtin.memory import delete_memory, list_memories, read_memory, write_memory
 from synapse.types import ChatMessage, Role
 
 
@@ -21,51 +21,53 @@ def _ctx(tmp_path: Path) -> ToolContext:
     )
 
 
-class TestMemoryTool:
+class TestWriteMemory:
     async def test_write_and_read(self, tmp_path: Path) -> None:
         ctx = _ctx(tmp_path)
-        result = await memory_tool(action="write", name="notes", content="hello", _ctx=ctx)
-        assert "Appended" in result
-        result = await memory_tool(action="read", name="notes", _ctx=ctx)
+        result = await write_memory(name="notes", content="hello", _ctx=ctx)
+        assert "Written" in result
+        result = await read_memory(name="notes", _ctx=ctx)
         assert "hello" in result
 
-    async def test_list(self, tmp_path: Path) -> None:
+    async def test_write_returns_written(self, tmp_path: Path) -> None:
         ctx = _ctx(tmp_path)
-        result = await memory_tool(action="list", _ctx=ctx)
+        result = await write_memory(name="x", content="data", _ctx=ctx)
+        assert "Written to memory 'x'" in result
+
+
+class TestReadMemory:
+    async def test_read_nonexistent(self, tmp_path: Path) -> None:
+        ctx = _ctx(tmp_path)
+        result = await read_memory(name="nope", _ctx=ctx)
+        assert "not found" in result
+
+
+class TestListMemories:
+    async def test_list_empty(self, tmp_path: Path) -> None:
+        ctx = _ctx(tmp_path)
+        result = await list_memories(_ctx=ctx)
         assert "No memories" in result
-        await memory_tool(action="write", name="a", content="x", _ctx=ctx)
-        await memory_tool(action="write", name="b", content="y", _ctx=ctx)
-        result = await memory_tool(action="list", _ctx=ctx)
+
+    async def test_list_with_files(self, tmp_path: Path) -> None:
+        ctx = _ctx(tmp_path)
+        await write_memory(name="a", content="x", _ctx=ctx)
+        await write_memory(name="b", content="y", _ctx=ctx)
+        result = await list_memories(_ctx=ctx)
         assert "a" in result
         assert "b" in result
 
-    async def test_delete(self, tmp_path: Path) -> None:
+
+class TestDeleteMemory:
+    async def test_delete_existing(self, tmp_path: Path) -> None:
         ctx = _ctx(tmp_path)
-        await memory_tool(action="write", name="temp", content="data", _ctx=ctx)
-        result = await memory_tool(action="delete", name="temp", _ctx=ctx)
+        await write_memory(name="temp", content="data", _ctx=ctx)
+        result = await delete_memory(name="temp", _ctx=ctx)
         assert "Deleted" in result
-        result = await memory_tool(action="delete", name="temp", _ctx=ctx)
+
+    async def test_delete_nonexistent(self, tmp_path: Path) -> None:
+        ctx = _ctx(tmp_path)
+        result = await delete_memory(name="nope", _ctx=ctx)
         assert "not found" in result
-
-    async def test_read_nonexistent(self, tmp_path: Path) -> None:
-        ctx = _ctx(tmp_path)
-        result = await memory_tool(action="read", name="nope", _ctx=ctx)
-        assert "not found" in result
-
-    async def test_write_missing_name(self, tmp_path: Path) -> None:
-        ctx = _ctx(tmp_path)
-        result = await memory_tool(action="write", content="data", _ctx=ctx)
-        assert "Error" in result
-
-    async def test_write_missing_content(self, tmp_path: Path) -> None:
-        ctx = _ctx(tmp_path)
-        result = await memory_tool(action="write", name="x", _ctx=ctx)
-        assert "Error" in result
-
-    async def test_unknown_action(self, tmp_path: Path) -> None:
-        ctx = _ctx(tmp_path)
-        result = await memory_tool(action="foobar", _ctx=ctx)
-        assert "Unknown action" in result
 
 
 class TestHistoryTools:
