@@ -1,21 +1,23 @@
-"""Tests for SubagentRunner."""
+"""Tests for SubagentRunner (Phase 4 — stubs)."""
 
 from __future__ import annotations
 
+import pytest
+
 
 class TestSubagentRunner:
+    @pytest.mark.skip(reason="Phase 4 — not yet implemented")
     async def test_subagent_returns_result(self) -> None:
-        """Subagent runs and returns a ChatResult."""
         ...
 
+    @pytest.mark.skip(reason="Phase 4 — not yet implemented")
     async def test_subagent_inherits_context(self) -> None:
-        """Subagent has access to parent's project config and memory."""
         ...
 
+    @pytest.mark.skip(reason="Phase 4 — not yet implemented")
     async def test_subagent_result_inserted_in_parent(self) -> None:
-        """Subagent's output document appears in parent conversation."""
         ...
 
+    @pytest.mark.skip(reason="Phase 4 — not yet implemented")
     async def test_subagent_trace_indented(self) -> None:
-        """Subagent trace logs are indented under parent's section."""
         ...

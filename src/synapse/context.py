@@ -12,21 +12,10 @@ from synapse.types import TraceLevel
 
 @dataclass
 class ProjectConfig:
-    """Immutable project-level configuration, set once at Agent creation.
+    """Immutable project-level configuration, set once at Agent creation."""
 
-    Attributes:
-        project: A short project identifier (used for storage paths).
-        data_dir: Root directory for all persisted data (history, memory, logs).
-        model: LiteLLM model string, e.g. "ollama/qwen3:14b".
-        skills_dir: Path to a directory of .md skill files (user-provided).
-        max_iterations: Hard limit on agent-loop rounds per chat call.
-        max_retries: How many times a failed tool call can be retried.
-        trace_level: Verbosity of trace logs.
-        extra: Arbitrary user-provided metadata available to tools via context.
-    """
-
-    project: str
-    data_dir: Path
+    project: str = ""
+    store_dir: Path = field(default_factory=lambda: Path(".synapse"))
     model: str = "ollama/qwen3:14b"
     skills_dir: Path | None = None
     max_iterations: int = 25
@@ -34,30 +23,34 @@ class ProjectConfig:
     trace_level: TraceLevel = TraceLevel.CONVERSATION
     extra: dict[str, Any] = field(default_factory=dict)
 
+    @property
+    def root_dir(self) -> Path:
+        """Effective storage root: store_dir/project or just store_dir."""
+        if self.project:
+            return self.store_dir / self.project
+        return self.store_dir
+
 
 @dataclass
 class ChatContext:
-    """Per-chat context, provided at each agent.chat() call.
-
-    Attributes:
-        chat_id: Unique conversation identifier (auto-generated if omitted).
-        user: Optional user/caller identifier.
-        metadata: Arbitrary per-call metadata available to tools.
-    """
+    """Per-chat context, provided at each agent.chat() call."""
 
     chat_id: str = ""
     user: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-InputHandler = Callable[[str, list[dict[str, Any]]], Awaitable[str]]
-"""Async callback the developer provides for the ask_user tool.
+@dataclass
+class ToolContext:
+    """Runtime context injected into tool handlers that accept ``_ctx``."""
 
-Signature: async def handler(prompt: str, options: list[dict]) -> str
-"""
+    chat_id: str
+    root_dir: Path
+    project: str
+    user: str
+    metadata: dict[str, Any] = field(default_factory=dict)
+
+
+InputHandler = Callable[[str, list[dict[str, Any]]], Awaitable[str]]
 
 ApprovalHandler = Callable[[str, dict[str, Any]], Awaitable[bool]]
-"""Async callback for tool-approval gates.
-
-Signature: async def handler(tool_name: str, arguments: dict) -> bool
-"""

@@ -1,25 +1,27 @@
-"""Tests for the goal/todo system."""
+"""Tests for the goal/todo system (Phase 3 — stubs)."""
 
 from __future__ import annotations
 
+import pytest
+
 
 class TestGoals:
+    @pytest.mark.skip(reason="Phase 3 — not yet implemented")
     async def test_create_goal(self) -> None:
-        """Creating a goal returns a new Goal with NOT_STARTED status."""
         ...
 
+    @pytest.mark.skip(reason="Phase 3 — not yet implemented")
     async def test_update_goal_status(self) -> None:
-        """Updating a goal changes its status."""
         ...
 
+    @pytest.mark.skip(reason="Phase 3 — not yet implemented")
     async def test_list_goals(self) -> None:
-        """list returns all goals for the current chat."""
         ...
 
+    @pytest.mark.skip(reason="Phase 3 — not yet implemented")
     async def test_invalid_status_raises(self) -> None:
-        """Updating with an invalid status raises an error."""
         ...
 
+    @pytest.mark.skip(reason="Phase 3 — not yet implemented")
     async def test_unknown_goal_id_raises(self) -> None:
-        """Updating a nonexistent goal raises an error."""
         ...

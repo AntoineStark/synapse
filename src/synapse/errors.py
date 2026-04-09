@@ -20,7 +20,7 @@ class ToolApprovalDenied(SynapseError):
 
 
 class ModelError(SynapseError):
-    """The model provider returned an error."""
+    """The model provider returned an error or stream ended unexpectedly."""
 
 
 class ChatNotFoundError(SynapseError):

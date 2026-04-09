@@ -72,7 +72,7 @@ class ChatResult:
     content: str
     chat_id: str
     messages: list[ChatMessage] = field(default_factory=list)
-    tool_calls: list[ToolCall] = field(default_factory=list)
+    tool_calls_made: list[ToolCall] = field(default_factory=list)
     usage: Usage = field(default_factory=Usage)
     iterations: int = 0
 
@@ -96,3 +96,28 @@ class TraceLevel(str, Enum):
     MINIMAL = "minimal"
     CONVERSATION = "conversation"
     VERBOSE = "verbose"
+
+
+class ChunkType(str, Enum):
+    """Type of streaming chunk."""
+
+    TOKEN = "token"
+    TOOL_CALL = "tool_call"
+    TOOL_RESULT = "tool_result"
+    DONE = "done"
+
+
+@dataclass
+class ChatChunk:
+    """A single chunk in a streaming response."""
+
+    type: ChunkType
+    delta: str = ""
+    tool_call: ToolCall | None = None
+    tool_result: ToolResult | None = None
+    result: ChatResult | None = None
+
+    @property
+    def final(self) -> bool:
+        """True if this is the final chunk with the complete result."""
+        return self.type == ChunkType.DONE

@@ -5,10 +5,7 @@ description = "A plug-and-play framework for building smart agents with MCP tool
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
-dependencies = [
-    "litellm>=1.40",
-    "python-ulid>=3.0",
-]
+dependencies = ["litellm>=1.40", "python-ulid>=3.0"]
 
 [dependency-groups]
 dev = [
@@ -17,6 +14,7 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.4",
     "mypy>=1.10",
+    "rich>=14.0",
 ]
 
 [build-system]
