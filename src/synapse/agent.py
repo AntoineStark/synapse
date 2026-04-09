@@ -11,9 +11,11 @@ from ulid import ULID
 from synapse.context import ApprovalHandler, InputHandler, ProjectConfig, ToolContext
 from synapse.history.store import HistoryStore
 from synapse.loop import AgentLoop
+from synapse.memory.store import MemoryStore
 from synapse.models.provider import ModelProvider
 from synapse.prompt import PromptBuilder
 from synapse.skills.loader import SkillLoader
+from synapse.tools.builtin import ALL_BUILTIN_TOOLS, BUILTIN_TOOL_GROUPS
 from synapse.tools.executor import ToolExecutor
 from synapse.tools.registry import ToolRegistry
 from synapse.types import ChatChunk, ChatMessage, ChatResult, Role, TraceLevel
@@ -39,6 +41,7 @@ class Agent:
         project: str = "",
         store_dir: Path | str = ".synapse",
         tools: list[Any] | None = None,
+        builtin_tools: bool | list[str] = True,
         skills_dir: Path | str | None = None,
         base_prompt: str | None = None,
         input_handler: InputHandler | None = None,
@@ -60,6 +63,7 @@ class Agent:
         self._config.root_dir.mkdir(parents=True, exist_ok=True)
 
         self._registry = ToolRegistry()
+        self._register_builtin_tools(builtin_tools)
         self._register_tools(tools or [])
 
         self._provider = ModelProvider(model, thinking=thinking)
@@ -69,11 +73,28 @@ class Agent:
             max_retries=max_retries,
         )
         self._history = HistoryStore(self._config.root_dir)
+        self._memory = MemoryStore(self._config.root_dir)
 
         self._skill_loader = SkillLoader()
         self._prompt_builder = PromptBuilder(base_prompt)
         self._skills = self._load_skills()
         self._input_handler = input_handler
+
+    def _register_builtin_tools(self, builtin_tools: bool | list[str]) -> None:
+        """Register built-in tools based on the builtin_tools setting."""
+        if builtin_tools is False:
+            return
+        if builtin_tools is True:
+            tools_to_register = ALL_BUILTIN_TOOLS
+        else:
+            tools_to_register = []
+            for group_name in builtin_tools:
+                group = BUILTIN_TOOL_GROUPS.get(group_name, [])
+                tools_to_register.extend(group)
+        for t in tools_to_register:
+            defn = getattr(t, "__tool_definition__", None)
+            if defn:
+                self._registry.register(defn)
 
     def _register_tools(self, tools: list[Any]) -> None:
         """Register user-provided tools from @tool-decorated functions."""
@@ -92,7 +113,13 @@ class Agent:
 
     def _build_system_prompt(self) -> str:
         """Build the system prompt for the current state."""
-        return self._prompt_builder.build(skills=self._skills)
+        main_memory = self._memory.read_main() or None
+        memory_files = self._memory.list_files() or None
+        return self._prompt_builder.build(
+            skills=self._skills,
+            main_memory=main_memory,
+            memory_files=memory_files,
+        )
 
     def _make_ctx(self, chat_id: str, user: str, metadata: dict[str, Any]) -> ToolContext:
         return ToolContext(

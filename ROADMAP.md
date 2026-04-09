@@ -17,12 +17,15 @@
 - [x] Rich-powered playground CLI
 - [x] Model-agnostic: no hardcoded model defaults, user must specify
 
-## Phase 2 — Memory & Storage as Tools
-- [ ] Project-scoped memory store (freeform text files)
-- [ ] Chat-scoped memory store
-- [ ] Built-in memory tools (read / write / list) as MCP tools
-- [ ] History store exposed as MCP tools
-- [ ] Storage operations unified through tool interface
+## Phase 2 — Memory & History Tools
+- [ ] Project-scoped memory store (one .md file per memory in `{root_dir}/memories/`)
+- [ ] `main.md` memory always injected into system prompt
+- [ ] Memory file list injected into prompt (agent knows what exists)
+- [ ] Unified `memory` tool (actions: read, write, list, delete)
+- [ ] Write = append with timestamps (create if new)
+- [ ] Read-only history tools: `list_chats`, `load_chat`
+- [ ] Built-in tools auto-registered; `builtin_tools` param to control
+- [ ] Tests for memory store, memory tool, history tools
 
 ## Phase 3 — Goals & Tracing
 - [ ] Goal / todo system (simple list with status)

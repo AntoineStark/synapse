@@ -20,11 +20,18 @@ class TestPromptBuilder:
         assert "Write clean code." in result
         assert 'name="coding"' in result
 
-    def test_build_includes_project_memories(self) -> None:
+    def test_build_includes_main_memory(self) -> None:
         builder = PromptBuilder(base_prompt="Base")
-        result = builder.build(project_memories="User prefers Python")
-        assert "<projectMemories>" in result
-        assert "User prefers Python" in result
+        result = builder.build(main_memory="Project overview here")
+        assert "<mainMemory>" in result
+        assert "Project overview here" in result
+
+    def test_build_includes_memory_files(self) -> None:
+        builder = PromptBuilder(base_prompt="Base")
+        result = builder.build(memory_files=["api-notes", "design"])
+        assert "<memoryFiles>" in result
+        assert "- api-notes" in result
+        assert "- design" in result
 
     def test_build_includes_goals(self) -> None:
         builder = PromptBuilder(base_prompt="Base")

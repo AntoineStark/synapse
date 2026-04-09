@@ -54,6 +54,21 @@ class TestAgentInit:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         assert agent._config.root_dir == tmp_path
 
+    def test_builtin_tools_registered_by_default(self, tmp_path: Path) -> None:
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
+        assert "memory" in agent._registry.names
+        assert "list_chats" in agent._registry.names
+        assert "load_chat" in agent._registry.names
+
+    def test_builtin_tools_disabled(self, tmp_path: Path) -> None:
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=False)
+        assert "memory" not in agent._registry.names
+
+    def test_builtin_tools_selective(self, tmp_path: Path) -> None:
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=["memory"])
+        assert "memory" in agent._registry.names
+        assert "list_chats" not in agent._registry.names
+
 
 class TestAgentChat:
     @patch("synapse.models.provider.litellm")

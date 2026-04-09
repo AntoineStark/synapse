@@ -14,8 +14,8 @@ class PromptBuilder:
     def build(
         self,
         skills: list[Skill] | None = None,
-        project_memories: str | None = None,
-        chat_memories: str | None = None,
+        main_memory: str | None = None,
+        memory_files: list[str] | None = None,
         goals: str | None = None,
     ) -> str:
         """Assemble the full system prompt string."""
@@ -27,11 +27,18 @@ class PromptBuilder:
         if skills:
             parts.append(self._format_skills(skills))
 
-        if project_memories:
-            parts.append(f"<projectMemories>\n{project_memories}\n</projectMemories>")
+        if main_memory:
+            parts.append(f"<mainMemory>\n{main_memory}\n</mainMemory>")
 
-        if chat_memories:
-            parts.append(f"<chatMemories>\n{chat_memories}\n</chatMemories>")
+        if memory_files:
+            file_list = "\n".join(f"- {f}" for f in memory_files)
+            parts.append(
+                "<memoryFiles>\n"
+                "You have the following memory files available. "
+                "Use the memory tool to read or update them.\n"
+                f"{file_list}\n"
+                "</memoryFiles>"
+            )
 
         if goals:
             parts.append(f"<goals>\n{goals}\n</goals>")

@@ -2,32 +2,64 @@
 
 from __future__ import annotations
 
+from synapse.memory.store import MemoryStore
+
 
 class TestMemoryStore:
-    def test_write_and_read_project_memory(self, tmp_data_dir) -> None:
-        """Write a project-scoped memory file, then read it back."""
-        ...
-
-    def test_write_and_read_chat_memory(self, tmp_data_dir) -> None:
-        """Write a chat-scoped memory file, then read it back."""
-        ...
+    def test_write_and_read(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        store.write("notes", "first entry")
+        content = store.read("notes")
+        assert "first entry" in content
 
     def test_read_nonexistent_returns_empty(self, tmp_data_dir) -> None:
-        """Reading a file that doesn't exist returns empty string."""
-        ...
+        store = MemoryStore(tmp_data_dir)
+        assert store.read("nope") == ""
 
-    def test_list_project_memories(self, tmp_data_dir) -> None:
-        """list_files('project') returns all project memory paths."""
-        ...
+    def test_write_appends_with_timestamp(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        store.write("log", "entry one")
+        store.write("log", "entry two")
+        content = store.read("log")
+        assert "entry one" in content
+        assert "entry two" in content
+        assert "---" in content  # separator between entries
 
-    def test_list_chat_memories(self, tmp_data_dir) -> None:
-        """list_files('chat', chat_id) returns that chat's memory paths."""
-        ...
+    def test_list_files(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        store.write("alpha", "a")
+        store.write("beta", "b")
+        files = store.list_files()
+        assert files == ["alpha", "beta"]
+
+    def test_list_empty(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        assert store.list_files() == []
+
+    def test_delete(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        store.write("temp", "data")
+        assert store.delete("temp") is True
+        assert store.read("temp") == ""
+        assert store.delete("temp") is False
+
+    def test_delete_nonexistent(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        assert store.delete("nope") is False
+
+    def test_read_main(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        store.write("main", "project overview")
+        assert "project overview" in store.read_main()
+
+    def test_path_traversal_blocked(self, tmp_data_dir) -> None:
+        store = MemoryStore(tmp_data_dir)
+        store.write("../escape", "evil")
+        # Should be stored safely as "escape.md" inside memories/
+        assert "escape" in store.list_files()
+        assert not (tmp_data_dir / "escape.md").exists()
 
     def test_write_creates_directories(self, tmp_data_dir) -> None:
-        """Writing to a nested path creates intermediate directories."""
-        ...
-
-    def test_overwrite_existing_memory(self, tmp_data_dir) -> None:
-        """Writing to an existing file replaces its content."""
-        ...
+        store = MemoryStore(tmp_data_dir)
+        store.write("first", "data")
+        assert (tmp_data_dir / "memories" / "first.md").exists()
