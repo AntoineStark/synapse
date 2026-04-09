@@ -9,7 +9,7 @@ from synapse import Agent
 
 agent = Agent(
     project="my-app",
-    model="ollama/qwen3:14b",
+    model="ollama_chat/qwen3:14b",
 )
 
 result = await agent.chat("What can you help me with?")

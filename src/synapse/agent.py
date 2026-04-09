@@ -26,7 +26,7 @@ class Agent:
 
         agent = Agent(
             project="my-app",
-            model="ollama/qwen3:14b",
+            model="ollama_chat/qwen3:14b",
             tools=[web_search],
         )
         result = await agent.chat("Hello!")
@@ -37,7 +37,7 @@ class Agent:
         self,
         project: str = "",
         store_dir: Path | str = ".synapse",
-        model: str = "ollama/qwen3:14b",
+        model: str = "ollama_chat/qwen3:14b",
         tools: list[Any] | None = None,
         skills_dir: Path | str | None = None,
         base_prompt: str | None = None,
@@ -46,6 +46,7 @@ class Agent:
         max_iterations: int = 25,
         max_retries: int = 2,
         trace_level: str = "conversation",
+        thinking: bool = False,
     ) -> None:
         self._config = ProjectConfig(
             project=project,
@@ -61,7 +62,7 @@ class Agent:
         self._registry = ToolRegistry()
         self._register_tools(tools or [])
 
-        self._provider = ModelProvider(model)
+        self._provider = ModelProvider(model, thinking=thinking)
         self._executor = ToolExecutor(
             registry=self._registry,
             approval_handler=approval_handler,

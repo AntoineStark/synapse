@@ -16,7 +16,7 @@ class ProjectConfig:
 
     project: str = ""
     store_dir: Path = field(default_factory=lambda: Path(".synapse"))
-    model: str = "ollama/qwen3:14b"
+    model: str = "ollama_chat/qwen3:14b"
     skills_dir: Path | None = None
     max_iterations: int = 25
     max_retries: int = 2
