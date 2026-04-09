@@ -18,6 +18,7 @@ from synapse.skills.loader import SkillLoader
 from synapse.tools.builtin import ALL_BUILTIN_TOOLS, BUILTIN_TOOL_GROUPS
 from synapse.tools.executor import ToolExecutor
 from synapse.tools.registry import ToolRegistry
+from synapse.tracing.tracer import Tracer
 from synapse.types import ChatChunk, ChatMessage, ChatResult, Role, TraceLevel
 
 
@@ -79,6 +80,7 @@ class Agent:
         self._prompt_builder = PromptBuilder(base_prompt)
         self._skills = self._load_skills()
         self._input_handler = input_handler
+        self._system_prompt: str | None = None
 
     def _register_builtin_tools(self, builtin_tools: bool | list[str]) -> None:
         """Register built-in tools based on the builtin_tools setting."""
@@ -112,14 +114,16 @@ class Agent:
         return skills
 
     def _build_system_prompt(self) -> str:
-        """Build the system prompt for the current state."""
-        main_memory = self._memory.read_main() or None
-        memory_files = self._memory.list_files() or None
-        return self._prompt_builder.build(
-            skills=self._skills,
-            main_memory=main_memory,
-            memory_files=memory_files,
-        )
+        """Build the system prompt once, then reuse it for the session."""
+        if self._system_prompt is None:
+            main_memory = self._memory.read_main() or None
+            memory_files = self._memory.list_files() or None
+            self._system_prompt = self._prompt_builder.build(
+                skills=self._skills,
+                main_memory=main_memory,
+                memory_files=memory_files,
+            )
+        return self._system_prompt
 
     def _make_ctx(self, chat_id: str, user: str, metadata: dict[str, Any]) -> ToolContext:
         return ToolContext(
@@ -130,14 +134,21 @@ class Agent:
             metadata=metadata,
         )
 
-    def _prepare_messages(self, chat_id: str, user_message: str) -> list[ChatMessage]:
-        """Load history, prepend system prompt, append new user message."""
+    def _prepare_messages(
+        self, chat_id: str, user_message: str,
+    ) -> tuple[list[ChatMessage], bool]:
+        """Load history, prepend system prompt, append new user message.
+
+        Returns (messages, is_first_turn) — is_first_turn is True when
+        there's no prior history (so the tracer can log the system prompt).
+        """
         history = self._history.load(chat_id)
+        is_first_turn = len(history) == 0
         system_prompt = self._build_system_prompt()
         messages = [ChatMessage(role=Role.SYSTEM, content=system_prompt)]
         messages.extend(history)
         messages.append(ChatMessage(role=Role.USER, content=user_message))
-        return messages
+        return messages, is_first_turn
 
     async def chat(
         self,
@@ -149,14 +160,21 @@ class Agent:
         """Send a message and get a complete response."""
         chat_id = chat_id or str(ULID())
         ctx = self._make_ctx(chat_id, user, metadata or {})
-        messages = self._prepare_messages(chat_id, message)
+        messages, is_first_turn = self._prepare_messages(chat_id, message)
+        tracer = Tracer(
+            self._config.root_dir, chat_id, self._config.trace_level,
+        )
 
         loop = AgentLoop(
             provider=self._provider,
             registry=self._registry,
             executor=self._executor,
             max_iterations=self._config.max_iterations,
+            tracer=tracer,
         )
+        if is_first_turn:
+            tracer.log_system_prompt(messages[0].content or "")
+        tracer.log_message(messages[-1])  # log user message
         result = await loop.run(messages, ctx)
         result.chat_id = chat_id
         self._history.save(chat_id, _without_system(result.messages))
@@ -175,14 +193,21 @@ class Agent:
         """
         chat_id = chat_id or str(ULID())
         ctx = self._make_ctx(chat_id, user, metadata or {})
-        messages = self._prepare_messages(chat_id, message)
+        messages, is_first_turn = self._prepare_messages(chat_id, message)
+        tracer = Tracer(
+            self._config.root_dir, chat_id, self._config.trace_level,
+        )
 
         loop = AgentLoop(
             provider=self._provider,
             registry=self._registry,
             executor=self._executor,
             max_iterations=self._config.max_iterations,
+            tracer=tracer,
         )
+        if is_first_turn:
+            tracer.log_system_prompt(messages[0].content or "")
+        tracer.log_message(messages[-1])  # log user message
         async for chunk in loop.stream(messages, ctx):
             if chunk.final and chunk.result:
                 chunk.result.chat_id = chat_id

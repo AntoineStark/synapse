@@ -54,6 +54,12 @@ class TestAgentInit:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         assert agent._config.root_dir == tmp_path
 
+    def test_system_prompt_built_once(self, tmp_path: Path) -> None:
+        agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
+        prompt1 = agent._build_system_prompt()
+        prompt2 = agent._build_system_prompt()
+        assert prompt1 is prompt2  # same object, not rebuilt
+
     def test_builtin_tools_registered_by_default(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path)
         assert "read_memory" in agent._registry.names
@@ -62,16 +68,21 @@ class TestAgentInit:
         assert "delete_memory" in agent._registry.names
         assert "list_chats" in agent._registry.names
         assert "load_chat" in agent._registry.names
+        assert "create_goals" in agent._registry.names
+        assert "update_goal" in agent._registry.names
+        assert "list_goals" in agent._registry.names
 
     def test_builtin_tools_disabled(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=False)
         assert "read_memory" not in agent._registry.names
+        assert "create_goals" not in agent._registry.names
 
     def test_builtin_tools_selective(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=["memory"])
         assert "read_memory" in agent._registry.names
         assert "write_memory" in agent._registry.names
         assert "list_chats" not in agent._registry.names
+        assert "create_goals" not in agent._registry.names
 
 
 class TestAgentChat:

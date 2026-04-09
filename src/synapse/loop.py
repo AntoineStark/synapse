@@ -10,6 +10,7 @@ from synapse.errors import MaxIterationsError, ModelError
 from synapse.models.provider import ModelProvider
 from synapse.tools.executor import ToolExecutor
 from synapse.tools.registry import ToolRegistry
+from synapse.tracing.tracer import Tracer
 from synapse.types import (
     ChatChunk,
     ChatMessage,
@@ -31,11 +32,13 @@ class AgentLoop:
         registry: ToolRegistry,
         executor: ToolExecutor,
         max_iterations: int = 25,
+        tracer: Tracer | None = None,
     ) -> None:
         self._provider = provider
         self._registry = registry
         self._executor = executor
         self._max_iterations = max_iterations
+        self._tracer = tracer
 
     async def run(
         self, messages: list[ChatMessage], ctx: ToolContext,
@@ -46,12 +49,23 @@ class AgentLoop:
         tools = list(self._registry._tools.values()) or None
         seen_calls: set[str] = set()
 
+        if self._tracer:
+            self._tracer.log_start()
+
         for iteration in range(self._max_iterations):
             assistant_msg, usage = await self._provider.complete(messages, tools)
             _accumulate_usage(total_usage, usage)
             messages.append(assistant_msg)
 
+            if self._tracer:
+                self._tracer.log_message(assistant_msg)
+
             if not assistant_msg.tool_calls:
+                if self._tracer:
+                    self._tracer.log_end(
+                        iteration + 1,
+                        _usage_str(total_usage),
+                    )
                 return ChatResult(
                     content=assistant_msg.content or "",
                     chat_id=ctx.chat_id,
@@ -63,9 +77,13 @@ class AgentLoop:
 
             all_tool_calls.extend(assistant_msg.tool_calls)
             for tc in assistant_msg.tool_calls:
+                if self._tracer:
+                    self._tracer.log_tool_call(tc)
                 result = _check_duplicate(tc, seen_calls)
                 if result is None:
                     result = await self._executor.execute(tc, ctx)
+                if self._tracer:
+                    self._tracer.log_tool_result(result)
                 messages.append(
                     ChatMessage(
                         role=Role.TOOL,
@@ -75,6 +93,10 @@ class AgentLoop:
                     )
                 )
 
+        if self._tracer:
+            self._tracer.log_error(
+                f"Agent loop exceeded {self._max_iterations} iterations"
+            )
         raise MaxIterationsError(
             f"Agent loop exceeded {self._max_iterations} iterations"
         )
@@ -88,6 +110,9 @@ class AgentLoop:
         tools = list(self._registry._tools.values()) or None
         seen_calls: set[str] = set()
 
+        if self._tracer:
+            self._tracer.log_start()
+
         for iteration in range(self._max_iterations):
             assistant_msg = None
 
@@ -99,11 +124,21 @@ class AgentLoop:
                     _accumulate_usage(total_usage, delta.usage)
 
             if assistant_msg is None:
+                if self._tracer:
+                    self._tracer.log_error("Model stream ended without completing")
                 raise ModelError("Model stream ended without completing")
 
             messages.append(assistant_msg)
 
+            if self._tracer:
+                self._tracer.log_message(assistant_msg)
+
             if not assistant_msg.tool_calls:
+                if self._tracer:
+                    self._tracer.log_end(
+                        iteration + 1,
+                        _usage_str(total_usage),
+                    )
                 yield ChatChunk(
                     type=ChunkType.DONE,
                     result=ChatResult(
@@ -119,10 +154,14 @@ class AgentLoop:
 
             all_tool_calls.extend(assistant_msg.tool_calls)
             for tc in assistant_msg.tool_calls:
+                if self._tracer:
+                    self._tracer.log_tool_call(tc)
                 yield ChatChunk(type=ChunkType.TOOL_CALL, tool_call=tc)
                 result = _check_duplicate(tc, seen_calls)
                 if result is None:
                     result = await self._executor.execute(tc, ctx)
+                if self._tracer:
+                    self._tracer.log_tool_result(result)
                 yield ChatChunk(type=ChunkType.TOOL_RESULT, tool_result=result)
                 messages.append(
                     ChatMessage(
@@ -133,6 +172,10 @@ class AgentLoop:
                     )
                 )
 
+        if self._tracer:
+            self._tracer.log_error(
+                f"Agent loop exceeded {self._max_iterations} iterations"
+            )
         raise MaxIterationsError(
             f"Agent loop exceeded {self._max_iterations} iterations"
         )
@@ -160,3 +203,10 @@ def _check_duplicate(tc: ToolCall, seen: set[str]) -> ToolResult | None:
         )
     seen.add(key)
     return None
+
+
+def _usage_str(usage: Usage) -> str:
+    """Format usage as a human-readable string."""
+    if usage.total_tokens == 0:
+        return ""
+    return f"{usage.prompt_tokens} in / {usage.completion_tokens} out"

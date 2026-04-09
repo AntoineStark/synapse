@@ -17,21 +17,32 @@
 - [x] Rich-powered playground CLI
 - [x] Model-agnostic: no hardcoded model defaults, user must specify
 
-## Phase 2 — Memory & History Tools
-- [ ] Project-scoped memory store (one .md file per memory in `{root_dir}/memories/`)
-- [ ] `main.md` memory always injected into system prompt
-- [ ] Memory file list injected into prompt (agent knows what exists)
-- [ ] Unified `memory` tool (actions: read, write, list, delete)
-- [ ] Write = append with timestamps (create if new)
-- [ ] Read-only history tools: `list_chats`, `load_chat`
-- [ ] Built-in tools auto-registered; `builtin_tools` param to control
-- [ ] Tests for memory store, memory tool, history tools
+## Phase 2 — Memory & History Tools ✅
+- [x] Project-scoped memory store (one .md file per memory in `{root_dir}/memories/`)
+- [x] `main.md` memory always injected into system prompt
+- [x] Memory file list injected into prompt (agent knows what exists)
+- [x] Separate memory tools: `read_memory`, `write_memory`, `list_memories`, `delete_memory`
+- [x] Write = append with timestamps (create if new)
+- [x] Read-only history tools: `list_chats`, `load_chat`
+- [x] Built-in tools auto-registered; `builtin_tools` param to control
+- [x] Duplicate tool call detection in agent loop
+- [x] `message_to_dict` always includes `content` key
+- [x] Stronger memory guidance (broad categories, main memory)
+- [x] Tests for memory store, memory tools, history tools, dedup
 
-## Phase 3 — Goals & Tracing
-- [ ] Goal / todo system (simple list with status)
-- [ ] Built-in goal tools (create / update / list)
-- [ ] Trace logger: configurable verbosity, .md output
-- [ ] Subagent tracing with proper indentation
+## Phase 3 — Goals, Tracing & Agentic Prompt ✅
+- [x] GoalStore: per-chat goals persisted to `chats/{id}/goals.json`
+- [x] Built-in goal tools: `create_goals`, `update_goal`, `list_goals`
+- [x] `create_goals` accepts titles list + optional completed list, replaces all
+- [x] Auto-numbered goal IDs (1, 2, 3...)
+- [x] Tracer: always-on, human-readable .md trace at `chats/{id}/trace.md`
+- [x] Trace levels: MINIMAL (errors only), CONVERSATION (default), VERBOSE (no truncation)
+- [x] Tracer logs: system prompt (once), user/assistant messages, tool calls/results
+- [x] Subagent tracer with indented output in same file
+- [x] Tracer wired into AgentLoop (both run and stream)
+- [x] Unified agentic base prompt (replaced 3 separate skill files)
+- [x] System prompt built once per Agent session, not rebuilt every turn
+- [x] 125 tests passing, 4 skipped (subagent stubs)
 
 ## Phase 4 — Subagents & User Input
 - [ ] Subagent runner: spawn child agent, collect final document, return to parent
