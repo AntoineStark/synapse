@@ -31,8 +31,7 @@ htmlcov/
 Thumbs.db
 
 # Synapse runtime data (local dev)
-playground/
-.synapse-data/
+.synapse/
 
 # uv
 uv.lock
