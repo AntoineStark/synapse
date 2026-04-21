@@ -28,7 +28,7 @@ class Tracer:
     def _write(self, text: str) -> None:
         """Append text to the trace file."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        indent = "  " * self._depth
+        indent = "│ " * self._depth
         lines = text.rstrip("\n").split("\n")
         indented = "\n".join(indent + line if line.strip() else "" for line in lines)
         with self._path.open("a", encoding="utf-8") as f:

@@ -51,6 +51,4 @@ class ToolContext:
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
-InputHandler = Callable[[str, list[dict[str, Any]]], Awaitable[str]]
-
 ApprovalHandler = Callable[[str, dict[str, Any]], Awaitable[bool]]

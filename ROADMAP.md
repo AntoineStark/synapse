@@ -44,10 +44,18 @@
 - [x] System prompt built once per Agent session, not rebuilt every turn
 - [x] 125 tests passing, 4 skipped (subagent stubs)
 
-## Phase 4 — Subagents & User Input
-- [ ] Subagent runner: spawn child agent, collect final document, return to parent
-- [ ] Built-in `ask_user` tool backed by developer-provided async callback
-- [ ] Per-tool approval flag (`requires_approval=True`)
+## Phase 4 — Subagents & User Input ✅
+- [x] SubagentRunner: spawns child AgentLoop with parent context + filtered tools
+- [x] `run_subagent` tool: builtin tool that delegates to internal SubagentRunner
+- [x] `ask_user` tool: raises InputRequired, loop yields INPUT_REQUEST chunk
+- [x] Stream-driven input: consumer calls `chunk.input_request.respond(answer)` to resume
+- [x] ask_user disabled in non-streaming mode (error ToolResult)
+- [x] ToolApprovalDenied caught in loop, converted to error ToolResult (not crash)
+- [x] ToolRegistry.filter() for subagent tool filtering
+- [x] Removed input_handler from Agent.__init__ (stream handles it via chunks)
+- [x] Subagent factory wired into ToolContext.metadata per-turn
+- [x] Builtin groups: `user_input` (ask_user), `subagent` (run_subagent)
+- [x] 147 tests passing
 
 ## Phase 5 — Context Management
 - [ ] Context window tracking (token counting)

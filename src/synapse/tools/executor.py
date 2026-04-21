@@ -6,7 +6,7 @@ import inspect
 from typing import Any
 
 from synapse.context import ApprovalHandler, ToolContext
-from synapse.errors import ToolApprovalDenied
+from synapse.errors import InputRequired, ToolApprovalDenied
 from synapse.tools.registry import ToolRegistry
 from synapse.types import ToolCall, ToolResult
 
@@ -65,6 +65,8 @@ class ToolExecutor:
                 content = await handler(**kwargs)
                 return ToolResult(call_id=call.id, name=call.name, content=str(content))
             except ToolApprovalDenied:
+                raise
+            except InputRequired:
                 raise
             except Exception as e:
                 last_error = e

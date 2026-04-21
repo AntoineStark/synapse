@@ -71,11 +71,15 @@ class TestAgentInit:
         assert "create_goals" in agent._registry.names
         assert "update_goal" in agent._registry.names
         assert "list_goals" in agent._registry.names
+        assert "ask_user" in agent._registry.names
+        assert "run_subagent" in agent._registry.names
 
     def test_builtin_tools_disabled(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=False)
         assert "read_memory" not in agent._registry.names
         assert "create_goals" not in agent._registry.names
+        assert "ask_user" not in agent._registry.names
+        assert "run_subagent" not in agent._registry.names
 
     def test_builtin_tools_selective(self, tmp_path: Path) -> None:
         agent = Agent(model=TEST_MODEL, store_dir=tmp_path, builtin_tools=["memory"])

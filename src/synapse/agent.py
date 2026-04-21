@@ -8,18 +8,26 @@ from typing import Any
 
 from ulid import ULID
 
-from synapse.context import ApprovalHandler, InputHandler, ProjectConfig, ToolContext
+from synapse.context import ApprovalHandler, ProjectConfig, ToolContext
 from synapse.history.store import HistoryStore
 from synapse.loop import AgentLoop
 from synapse.memory.store import MemoryStore
 from synapse.models.provider import ModelProvider
 from synapse.prompt import PromptBuilder
 from synapse.skills.loader import SkillLoader
+from synapse.subagent import SubagentRunner
 from synapse.tools.builtin import ALL_BUILTIN_TOOLS, BUILTIN_TOOL_GROUPS
 from synapse.tools.executor import ToolExecutor
 from synapse.tools.registry import ToolRegistry
 from synapse.tracing.tracer import Tracer
-from synapse.types import ChatChunk, ChatMessage, ChatResult, Role, TraceLevel
+from synapse.types import (
+    ChatChunk,
+    ChatMessage,
+    ChatResult,
+    ChunkType,
+    Role,
+    TraceLevel,
+)
 
 
 class Agent:
@@ -45,7 +53,6 @@ class Agent:
         builtin_tools: bool | list[str] = True,
         skills_dir: Path | str | None = None,
         base_prompt: str | None = None,
-        input_handler: InputHandler | None = None,
         approval_handler: ApprovalHandler | None = None,
         max_iterations: int = 25,
         max_retries: int = 2,
@@ -79,7 +86,7 @@ class Agent:
         self._skill_loader = SkillLoader()
         self._prompt_builder = PromptBuilder(base_prompt)
         self._skills = self._load_skills()
-        self._input_handler = input_handler
+        self._approval_handler = approval_handler
         self._system_prompt: str | None = None
 
     def _register_builtin_tools(self, builtin_tools: bool | list[str]) -> None:
@@ -125,17 +132,133 @@ class Agent:
             )
         return self._system_prompt
 
-    def _make_ctx(self, chat_id: str, user: str, metadata: dict[str, Any]) -> ToolContext:
+    def _make_ctx(
+        self,
+        chat_id: str,
+        user: str,
+        metadata: dict[str, Any],
+        messages: list[ChatMessage] | None = None,
+        tracer: Tracer | None = None,
+    ) -> ToolContext:
+        """Build a ToolContext, wiring internal factories into metadata."""
+        md = dict(metadata)
+
+        # Subagent factory — allows run_subagent tool to spawn child loops.
+        # Returns (ChatResult, list[ChatChunk]) so the parent loop can
+        # forward subagent chunks to the consumer.
+        if messages is not None:
+
+            async def _subagent_factory(
+                prompt: str,
+                tool_names: list[str] | None = None,
+            ) -> tuple[ChatResult, list[ChatChunk]]:
+                return await self._run_subagent(
+                    prompt,
+                    tool_names,
+                    messages,
+                    tracer,
+                    chat_id,
+                    user,
+                )
+
+            md["_subagent_factory"] = _subagent_factory
+
         return ToolContext(
             chat_id=chat_id,
             root_dir=self._config.root_dir,
             project=self._config.project,
             user=user,
-            metadata=metadata,
+            metadata=md,
         )
 
+    async def _run_subagent(
+        self,
+        prompt: str,
+        tool_names: list[str] | None,
+        parent_messages: list[ChatMessage],
+        parent_tracer: Tracer | None,
+        chat_id: str,
+        user: str,
+    ) -> tuple[ChatResult, list[ChatChunk]]:
+        """Run a subagent with recursive nesting support.
+
+        Uses SubagentRunner._prepare() for setup, then runs the loop
+        directly so we can wire a nested factory into the subagent's context.
+        """
+        runner = SubagentRunner(
+            provider=self._provider,
+            registry=self._registry,
+            approval_handler=self._approval_handler,
+            system_prompt=self._build_system_prompt(),
+            max_iterations=self._config.max_iterations,
+            max_retries=self._config.max_retries,
+        )
+        sub_registry, sub_executor, sub_tracer, sub_messages = runner._prepare(
+            prompt,
+            list(parent_messages),
+            tool_names,
+            parent_tracer,
+        )
+
+        # Build a nested factory so this subagent can spawn its own children.
+        async def _nested_factory(
+            p: str,
+            tn: list[str] | None = None,
+        ) -> tuple[ChatResult, list[ChatChunk]]:
+            return await self._run_subagent(
+                p,
+                tn,
+                sub_messages,
+                sub_tracer,
+                chat_id,
+                user,
+            )
+
+        sub_ctx = ToolContext(
+            chat_id=chat_id,
+            root_dir=self._config.root_dir,
+            project=self._config.project,
+            user=user,
+            metadata={"_subagent_factory": _nested_factory},
+        )
+
+        loop = AgentLoop(
+            provider=self._provider,
+            registry=sub_registry,
+            executor=sub_executor,
+            max_iterations=self._config.max_iterations,
+            tracer=sub_tracer,
+        )
+
+        subagent_id = str(ULID())
+        collected: list[ChatChunk] = []
+        result: ChatResult | None = None
+
+        async for chunk in loop.stream(sub_messages, sub_ctx):
+            # Prepend this subagent's ID to the path. Nested subagents
+            # already have their own IDs in agent_path, so this builds
+            # the full hierarchy [outermost, ..., innermost].
+            chunk.agent_path = [subagent_id] + chunk.agent_path
+            # Forward displayable chunks, skip DONE and INPUT_REQUEST
+            if chunk.type in (
+                ChunkType.TOKEN,
+                ChunkType.TOOL_CALL,
+                ChunkType.TOOL_RESULT,
+            ):
+                collected.append(chunk)
+            if chunk.final and chunk.result:
+                result = chunk.result
+
+        if result is None:
+            from synapse.errors import ModelError
+
+            raise ModelError("Subagent ended without producing a result")
+        return result, collected
+
     def _prepare_messages(
-        self, chat_id: str, user_message: str,
+        self,
+        chat_id: str,
+        user_message: str,
     ) -> tuple[list[ChatMessage], bool]:
         """Load history, prepend system prompt, append new user message.
 
@@ -159,11 +282,13 @@ class Agent:
     ) -> ChatResult:
         """Send a message and get a complete response."""
         chat_id = chat_id or str(ULID())
-        ctx = self._make_ctx(chat_id, user, metadata or {})
         messages, is_first_turn = self._prepare_messages(chat_id, message)
         tracer = Tracer(
-            self._config.root_dir, chat_id, self._config.trace_level,
+            self._config.root_dir,
+            chat_id,
+            self._config.trace_level,
         )
+        ctx = self._make_ctx(chat_id, user, metadata or {}, messages, tracer)
 
         loop = AgentLoop(
             provider=self._provider,
@@ -190,13 +315,18 @@ class Agent:
         """Send a message and stream the response.
 
         Yields ChatChunk objects. The last chunk has ``.final == True``.
+        When the agent calls ``ask_user``, an ``INPUT_REQUEST`` chunk is
+        yielded.  Call ``chunk.input_request.respond(answer)`` before
+        continuing iteration to provide the user's answer.
         """
         chat_id = chat_id or str(ULID())
-        ctx = self._make_ctx(chat_id, user, metadata or {})
         messages, is_first_turn = self._prepare_messages(chat_id, message)
         tracer = Tracer(
-            self._config.root_dir, chat_id, self._config.trace_level,
+            self._config.root_dir,
+            chat_id,
+            self._config.trace_level,
         )
+        ctx = self._make_ctx(chat_id, user, metadata or {}, messages, tracer)
 
         loop = AgentLoop(
             provider=self._provider,

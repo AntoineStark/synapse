@@ -23,6 +23,15 @@ class ToolRegistry:
         """Look up a tool by name."""
         return self._tools.get(name)
 
+    def filter(self, names: list[str]) -> ToolRegistry:
+        """Create a new registry containing only the named tools."""
+        filtered = ToolRegistry()
+        for name in names:
+            defn = self._tools.get(name)
+            if defn:
+                filtered.register(defn)
+        return filtered
+
     def to_openai_format(self) -> list[dict[str, Any]]:
         """Convert all tools to the OpenAI function-calling schema."""
         return [

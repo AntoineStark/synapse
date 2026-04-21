@@ -166,10 +166,10 @@ class TestTracerSubagent:
         child.log_message(ChatMessage(role=Role.USER, content="child msg"))
         content = _read_trace(tmp_path)
         assert "Subagent: researcher" in content
-        # Child messages should be indented
+        # Child messages should be indented with │ prefix
         for line in content.split("\n"):
             if "child msg" in line:
-                assert line.startswith("  ")
+                assert line.startswith("│ ")
                 break
 
     def test_subagent_writes_to_same_file(self, tmp_path: Path) -> None:

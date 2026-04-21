@@ -104,7 +104,25 @@ class ChunkType(str, Enum):
     TOKEN = "token"
     TOOL_CALL = "tool_call"
     TOOL_RESULT = "tool_result"
+    INPUT_REQUEST = "input_request"
     DONE = "done"
+
+
+@dataclass
+class InputRequest:
+    """A request for user input, yielded during streaming.
+
+    The consumer should call :meth:`respond` with the user's answer.
+    The stream resumes automatically after ``respond()`` is called.
+    """
+
+    prompt: str
+    options: list[dict[str, Any]] | None = None
+    _response: str | None = field(default=None, repr=False)
+
+    def respond(self, answer: str) -> None:
+        """Provide the user's answer and resume generation."""
+        self._response = answer
 
 
 @dataclass
@@ -115,7 +133,9 @@ class ChatChunk:
     delta: str = ""
     tool_call: ToolCall | None = None
     tool_result: ToolResult | None = None
+    input_request: InputRequest | None = None
     result: ChatResult | None = None
+    agent_path: list[str] = field(default_factory=list)
 
     @property
     def final(self) -> bool:

@@ -6,7 +6,7 @@ import json
 from collections.abc import AsyncIterator
 
 from synapse.context import ToolContext
-from synapse.errors import MaxIterationsError, ModelError
+from synapse.errors import InputRequired, MaxIterationsError, ModelError, ToolApprovalDenied
 from synapse.models.provider import ModelProvider
 from synapse.tools.executor import ToolExecutor
 from synapse.tools.registry import ToolRegistry
@@ -16,6 +16,7 @@ from synapse.types import (
     ChatMessage,
     ChatResult,
     ChunkType,
+    InputRequest,
     Role,
     ToolCall,
     ToolResult,
@@ -81,7 +82,7 @@ class AgentLoop:
                     self._tracer.log_tool_call(tc)
                 result = _check_duplicate(tc, seen_calls)
                 if result is None:
-                    result = await self._executor.execute(tc, ctx)
+                    result = await _execute_safe(self._executor, tc, ctx)
                 if self._tracer:
                     self._tracer.log_tool_result(result)
                 messages.append(
@@ -128,6 +129,10 @@ class AgentLoop:
                     self._tracer.log_error("Model stream ended without completing")
                 raise ModelError("Model stream ended without completing")
 
+            if assistant_msg.content is None and not assistant_msg.tool_calls:
+                # end of reply
+                return
+
             messages.append(assistant_msg)
 
             if self._tracer:
@@ -159,9 +164,32 @@ class AgentLoop:
                 yield ChatChunk(type=ChunkType.TOOL_CALL, tool_call=tc)
                 result = _check_duplicate(tc, seen_calls)
                 if result is None:
-                    result = await self._executor.execute(tc, ctx)
+                    try:
+                        result = await self._executor.execute(tc, ctx)
+                    except InputRequired as req:
+                        # Yield an input request and wait for the consumer
+                        request = InputRequest(
+                            prompt=req.prompt, options=req.options,
+                        )
+                        yield ChatChunk(
+                            type=ChunkType.INPUT_REQUEST,
+                            input_request=request,
+                        )
+                        # After yield, consumer should have called respond()
+                        answer = request._response or "No response provided."
+                        result = ToolResult(
+                            call_id=tc.id, name=tc.name, content=answer,
+                        )
+                    except ToolApprovalDenied as e:
+                        result = ToolResult(
+                            call_id=tc.id, name=tc.name,
+                            content=str(e), is_error=True,
+                        )
                 if self._tracer:
                     self._tracer.log_tool_result(result)
+                # Forward any subagent chunks collected during tool execution
+                for sub_chunk in ctx.metadata.pop("_subagent_chunks", []):
+                    yield sub_chunk
                 yield ChatChunk(type=ChunkType.TOOL_RESULT, tool_result=result)
                 messages.append(
                     ChatMessage(
@@ -197,7 +225,8 @@ def _check_duplicate(tc: ToolCall, seen: set[str]) -> ToolResult | None:
             name=tc.name,
             content=(
                 "Duplicate tool call skipped — you already called this tool "
-                "with identical arguments. Use the previous result."
+                "with identical arguments. Use the previous result and do not immediatly retry, "
+                "do some thinking or call a different tool instead."
             ),
             is_error=True,
         )
@@ -210,3 +239,26 @@ def _usage_str(usage: Usage) -> str:
     if usage.total_tokens == 0:
         return ""
     return f"{usage.prompt_tokens} in / {usage.completion_tokens} out"
+
+
+async def _execute_safe(
+    executor: ToolExecutor, tc: ToolCall, ctx: ToolContext,
+) -> ToolResult:
+    """Execute a tool call, catching InputRequired and ToolApprovalDenied.
+
+    In non-streaming mode (``run()``), these exceptions become error results
+    so the model can continue gracefully.
+    """
+    try:
+        return await executor.execute(tc, ctx)
+    except InputRequired:
+        return ToolResult(
+            call_id=tc.id, name=tc.name,
+            content="User input is not available in non-streaming mode.",
+            is_error=True,
+        )
+    except ToolApprovalDenied as e:
+        return ToolResult(
+            call_id=tc.id, name=tc.name,
+            content=str(e), is_error=True,
+        )
